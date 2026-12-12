@@ -136,7 +136,7 @@ AeroTwin/
 - [x] Technology stack selection
 - [x] Mathematical foundation documentation
 - [x] Python dependency configuration
-- [ ] Synthetic dataset generation
+- [x] Synthetic dataset generation
 - [ ] Neural network implementation
 - [ ] Model training
 - [ ] Prediction and evaluation
