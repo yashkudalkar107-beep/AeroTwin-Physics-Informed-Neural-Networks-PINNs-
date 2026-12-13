@@ -137,17 +137,26 @@ AeroTwin/
 - [x] Mathematical foundation documentation
 - [x] Python dependency configuration
 - [x] Synthetic dataset generation
-- [ ] Neural network implementation
-- [ ] Model training
+- [x] Neural network implementation
+- [x] Model training
 - [ ] Prediction and evaluation
 - [ ] Frontend development
 - [ ] 3D turbine blade visualization
+
+### Day 3 – Neural Network Training
+
+- Implemented a PyTorch MLP neural network.
+- Trained the model using synthetic temperature data.
+- Evaluated predictions on unseen test data.
+- Test MAE: 7.4425
+- Test RMSE: 9.8128
+- Saved the trained model locally.
 
 ## Current Limitations
 
 The proposed analytical temperature field is a synthetic benchmark, not turbine sensor data or CFD simulation data.
 
-The mathematical domain is a normalized unit cube with normalized time. Neural network training, physics-informed loss, and frontend integration are planned development stages.
+The mathematical domain is a normalized unit cube with normalized time. The supervised PyTorch neural network baseline has been trained and evaluated on synthetic temperature data. Physics-informed loss and frontend integration remain planned development stages.
 
 ## Roadmap
 
