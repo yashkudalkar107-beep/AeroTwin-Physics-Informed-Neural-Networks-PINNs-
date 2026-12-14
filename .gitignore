@@ -10,5 +10,6 @@ scientific_ml/*.png
 frontend/node_modules/
 frontend/dist/
 .DS_Store
-.env
 Thumbs.db
+config.bat
+node_modules

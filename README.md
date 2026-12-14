@@ -139,7 +139,7 @@ AeroTwin/
 - [x] Synthetic dataset generation
 - [x] Neural network implementation
 - [x] Model training
-- [ ] Prediction and evaluation
+- [x] Prediction and evaluation
 - [ ] Frontend development
 - [ ] 3D turbine blade visualization
 
@@ -151,6 +151,15 @@ AeroTwin/
 - Test MAE: 7.4425
 - Test RMSE: 9.8128
 - Saved the trained model locally.
+
+### Day 4 - Model Prediction and Evaluation
+
+- Implemented `predict.py` for temperature prediction.
+- Implemented `evaluate.py` for model evaluation.
+- Evaluated the model on 2,400 test samples.
+- Test MAE: 7.4425 K
+- Test RMSE: 9.8128 K
+- Successfully tested temperature prediction.
 
 ## Current Limitations
 
