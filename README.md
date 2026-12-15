@@ -161,6 +161,18 @@ AeroTwin/
 - Test RMSE: 9.8128 K
 - Successfully tested temperature prediction.
 
+### Day 5 - Model Visualization
+
+- Created `plot.py` using Matplotlib.
+- Generated an actual vs predicted temperature scatter plot.
+- Generated a prediction error distribution histogram.
+- Saved both visualizations as PNG files.
+- Added the visualizations to `scientific_ml/figures/` for project documentation.
+
+![Actual vs Predicted Temperature](scientific_ml/figures/actual_vs_predicted.png)
+
+![Prediction Error Distribution](scientific_ml/figures/prediction_errors.png)
+
 ## Current Limitations
 
 The proposed analytical temperature field is a synthetic benchmark, not turbine sensor data or CFD simulation data.
