@@ -29,17 +29,15 @@ The main objectives are:
 
 The general transient heat conduction equation is:
 
-$$
-\rho c_p \frac{\partial T}{\partial t}
-= k\nabla^2 T + Q
-$$
+\[
+\rho c_p \frac{\partial T}{\partial t} = k\nabla^2 T + Q
+\]
 
 Assuming constant homogeneous isotropic material properties and no internal heat source, the equation reduces to:
 
-$$
-\frac{\partial T}{\partial t}
-= \alpha \nabla^2 T
-$$
+\[
+\frac{\partial T}{\partial t} = \alpha \nabla^2 T
+\]
 
 Where:
 
@@ -53,18 +51,18 @@ Where:
 
 Thermal diffusivity is defined as:
 
-$$
+\[
 \alpha = \frac{k}{\rho c_p}
-$$
+\]
 
 The planned analytical benchmark uses α = 0.01 on normalized space and time.
 
 The closed-form temperature field is:
 
-$$
+\[
 T = 300 + 500e^{-3\alpha\pi^2t}
 \sin(\pi x)\sin(\pi y)\sin(\pi z)
-$$
+\]
 
 Detailed assumptions, derivation, and limitations are documented in the [mathematical model note](docs/week1_mathematical_model.md).
 
@@ -139,7 +137,7 @@ AeroTwin/
 - [x] Synthetic dataset generation
 - [x] Neural network implementation
 - [x] Model training
-- [ ] Prediction and evaluation
+- [x] Prediction and evaluation
 - [ ] Frontend development
 - [ ] 3D turbine blade visualization
 
@@ -151,6 +149,27 @@ AeroTwin/
 - Test MAE: 7.4425
 - Test RMSE: 9.8128
 - Saved the trained model locally.
+
+### Day 4 - Model Prediction and Evaluation
+
+- Implemented `predict.py` for temperature prediction.
+- Implemented `evaluate.py` for model evaluation.
+- Evaluated the model on 2,400 test samples.
+- Test MAE: 7.4425 K
+- Test RMSE: 9.8128 K
+- Successfully tested temperature prediction.
+
+### Day 5 - Model Visualization
+
+- Created `plot.py` using Matplotlib.
+- Generated an actual vs predicted temperature scatter plot.
+- Generated a prediction error distribution histogram.
+- Saved both visualizations as PNG files.
+- Added the visualizations to `scientific_ml/figures/` for project documentation.
+
+![Actual vs Predicted Temperature](scientific_ml/figures/actual_vs_predicted.png)
+
+![Prediction Error Distribution](scientific_ml/figures/prediction_errors.png)
 
 ## Current Limitations
 
