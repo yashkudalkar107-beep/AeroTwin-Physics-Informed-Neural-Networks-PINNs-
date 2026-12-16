@@ -173,6 +173,26 @@ AeroTwin/
 
 ![Prediction Error Distribution](scientific_ml/figures/prediction_errors.png)
 
+### Day 6 - Physics-Informed Neural Network (PINN)
+
+- Implemented a Physics-Informed Neural Network using PyTorch.
+- Added a physics loss based on the 3D heat equation.
+- Enforced initial and boundary conditions during training.
+- Trained the PINN for 1,000 epochs.
+- Created `train_pinn.py` and `compare_models.py`.
+- Evaluated the supervised MLP and PINN on the same 1,000 randomly generated test points.
+
+#### Model Comparison
+
+| Model | MAE (K) | RMSE (K) |
+|---|---:|---:|
+| Supervised MLP | 7.3596 | 9.5670 |
+| PINN | 21.6350 | 29.2654 |
+
+**Observation:** The supervised MLP achieved lower prediction errors on this test set. Further PINN optimization and loss-weight tuning may improve its performance.
+
+**Note:** Trained model checkpoints are stored locally in `scientific_ml/outputs/` and are not committed to GitHub.
+
 ## Current Limitations
 
 The proposed analytical temperature field is a synthetic benchmark, not turbine sensor data or CFD simulation data.
