@@ -29,17 +29,15 @@ The main objectives are:
 
 The general transient heat conduction equation is:
 
-$$
-\rho c_p \frac{\partial T}{\partial t}
-= k\nabla^2 T + Q
-$$
+\[
+\rho c_p \frac{\partial T}{\partial t} = k\nabla^2 T + Q
+\]
 
 Assuming constant homogeneous isotropic material properties and no internal heat source, the equation reduces to:
 
-$$
-\frac{\partial T}{\partial t}
-= \alpha \nabla^2 T
-$$
+\[
+\frac{\partial T}{\partial t} = \alpha \nabla^2 T
+\]
 
 Where:
 
@@ -53,18 +51,18 @@ Where:
 
 Thermal diffusivity is defined as:
 
-$$
+\[
 \alpha = \frac{k}{\rho c_p}
-$$
+\]
 
 The planned analytical benchmark uses α = 0.01 on normalized space and time.
 
 The closed-form temperature field is:
 
-$$
+\[
 T = 300 + 500e^{-3\alpha\pi^2t}
 \sin(\pi x)\sin(\pi y)\sin(\pi z)
-$$
+\]
 
 Detailed assumptions, derivation, and limitations are documented in the [mathematical model note](docs/week1_mathematical_model.md).
 
