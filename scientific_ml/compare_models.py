@@ -1,42 +1,29 @@
+"""Compare supervised TemperatureMLP, forward PINN, and optimized PINN checkpoints."""
 
 from pathlib import Path
 
 import torch
-import torch.nn as nn
 
-from train_pinn import PINN, analytical_temperature
+try:
+    from scientific_ml.model import load_temperature_checkpoint
+    from scientific_ml.train_pinn import PINN, analytical_temperature
+except ImportError:
+    from model import load_temperature_checkpoint
+    from train_pinn import PINN, analytical_temperature
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "outputs"
 
-DEVICE = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-# Original supervised MLP architecture
-class TemperatureMLP(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.network = nn.Sequential(
-            nn.Linear(4, 64),
-            nn.Tanh(),
-            nn.Linear(64, 64),
-            nn.Tanh(),
-            nn.Linear(64, 1),
-        )
-
-    def forward(self, x):
-        return self.network(x)
-
-
-def calculate_metrics(predictions, actual):
+def calculate_metrics(predictions: torch.Tensor, actual: torch.Tensor) -> tuple[float, float]:
     mae = torch.mean(torch.abs(predictions - actual))
     rmse = torch.sqrt(torch.mean((predictions - actual) ** 2))
-    return mae.item(), rmse.item()
+    return float(mae.item()), float(rmse.item())
 
 
-def load_pinn(filename):
+def load_pinn(filename: str) -> PINN:
     model = PINN().to(DEVICE)
     checkpoint = torch.load(
         OUTPUT_DIR / filename,
@@ -48,46 +35,28 @@ def load_pinn(filename):
     return model
 
 
-def main():
-    # Load supervised MLP
-    mlp_checkpoint = torch.load(
+def main() -> None:
+    mlp, target_mean, target_std = load_temperature_checkpoint(
         OUTPUT_DIR / "temperature_mlp.pth",
-        map_location=DEVICE,
-        weights_only=True,
+        device=DEVICE,
     )
 
-    mlp = TemperatureMLP().to(DEVICE)
-    mlp.load_state_dict(mlp_checkpoint["model_state_dict"])
-    mlp.eval()
-
-    target_mean = mlp_checkpoint["target_mean"]
-    target_std = mlp_checkpoint["target_std"]
-
-    # Load both PINNs
     original_pinn = load_pinn("temperature_pinn.pt")
     optimized_pinn = load_pinn("temperature_pinn_optimized.pt")
 
-    # Same test points for all three models
     torch.manual_seed(123)
     test_points = torch.rand(1000, 4, device=DEVICE)
 
     with torch.no_grad():
         actual = analytical_temperature(test_points)
-
-        mlp_predictions = (
-            mlp(test_points) * target_std + target_mean
-        )
+        mlp_predictions = mlp(test_points) * target_std + target_mean
         original_predictions = original_pinn(test_points)
         optimized_predictions = optimized_pinn(test_points)
 
         results = {
             "MLP": calculate_metrics(mlp_predictions, actual),
-            "Original PINN": calculate_metrics(
-                original_predictions, actual
-            ),
-            "Optimized PINN": calculate_metrics(
-                optimized_predictions, actual
-            ),
+            "Original PINN": calculate_metrics(original_predictions, actual),
+            "Optimized PINN": calculate_metrics(optimized_predictions, actual),
         }
 
     print("\nAeroTwin: Three-Model Comparison")

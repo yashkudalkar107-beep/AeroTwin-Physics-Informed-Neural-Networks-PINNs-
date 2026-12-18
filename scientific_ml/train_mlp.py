@@ -6,6 +6,11 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
+try:
+    from scientific_ml.model import TemperatureMLP
+except ImportError:  # Support running directly as `python scientific_ml/train_mlp.py`
+    from model import TemperatureMLP
+
 # Reproducibility
 torch.manual_seed(42)
 np.random.seed(42)
@@ -47,23 +52,7 @@ train_loader = DataLoader(
     shuffle=True
 )
 
-# Define Multilayer Perceptron
-class TemperatureMLP(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.network = nn.Sequential(
-            nn.Linear(4, 64),
-            nn.Tanh(),
-            nn.Linear(64, 64),
-            nn.Tanh(),
-            nn.Linear(64, 1)
-        )
-
-    def forward(self, x):
-        return self.network(x)
-
-
-model = TemperatureMLP()
+model = TemperatureMLP(in_features=4, hidden_dim=64, num_hidden_layers=4, out_features=1)
 
 criterion = nn.MSELoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
@@ -111,7 +100,13 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 torch.save({
     "model_state_dict": model.state_dict(),
     "target_mean": float(target_mean),
-    "target_std": float(target_std)
+    "target_std": float(target_std),
+    "model_config": {
+        "in_features": model.in_features,
+        "hidden_dim": model.hidden_dim,
+        "num_hidden_layers": model.num_hidden_layers,
+        "out_features": model.out_features,
+    },
 }, OUTPUT_DIR / "temperature_mlp.pth")
 
 print("Model saved successfully!")
