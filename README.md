@@ -29,17 +29,15 @@ The main objectives are:
 
 The general transient heat conduction equation is:
 
-$$
-\rho c_p \frac{\partial T}{\partial t}
-= k\nabla^2 T + Q
-$$
+\[
+\rho c_p \frac{\partial T}{\partial t} = k\nabla^2 T + Q
+\]
 
 Assuming constant homogeneous isotropic material properties and no internal heat source, the equation reduces to:
 
-$$
-\frac{\partial T}{\partial t}
-= \alpha \nabla^2 T
-$$
+\[
+\frac{\partial T}{\partial t} = \alpha \nabla^2 T
+\]
 
 Where:
 
@@ -53,18 +51,18 @@ Where:
 
 Thermal diffusivity is defined as:
 
-$$
+\[
 \alpha = \frac{k}{\rho c_p}
-$$
+\]
 
 The planned analytical benchmark uses α = 0.01 on normalized space and time.
 
 The closed-form temperature field is:
 
-$$
+\[
 T = 300 + 500e^{-3\alpha\pi^2t}
 \sin(\pi x)\sin(\pi y)\sin(\pi z)
-$$
+\]
 
 Detailed assumptions, derivation, and limitations are documented in the [mathematical model note](docs/week1_mathematical_model.md).
 
@@ -172,6 +170,49 @@ AeroTwin/
 ![Actual vs Predicted Temperature](scientific_ml/figures/actual_vs_predicted.png)
 
 ![Prediction Error Distribution](scientific_ml/figures/prediction_errors.png)
+
+### Day 6 - Physics-Informed Neural Network (PINN)
+
+- Implemented a Physics-Informed Neural Network using PyTorch.
+- Added a physics loss based on the 3D heat equation.
+- Enforced initial and boundary conditions during training.
+- Trained the PINN for 1,000 epochs.
+- Created `train_pinn.py` and `compare_models.py`.
+- Evaluated the supervised MLP and PINN on the same 1,000 randomly generated test points.
+
+#### Model Comparison
+
+| Model | MAE (K) | RMSE (K) |
+|---|---:|---:|
+| Supervised MLP | 7.3596 | 9.5670 |
+| PINN | 21.6350 | 29.2654 |
+
+**Observation:** The supervised MLP achieved lower prediction errors on this test set. Further PINN optimization and loss-weight tuning may improve its performance.
+
+**Note:** Trained model checkpoints are stored locally in `scientific_ml/outputs/` and are not committed to GitHub.
+
+### Day 7 - PINN Optimization and Model Comparison
+
+- Created `scientific_ml/optimize_pinn.py` to improve PINN training.
+- Increased training epochs from 1,000 to 3,000.
+- Reduced the learning rate from 0.001 to 0.0005.
+- Increased initial-condition and boundary-condition loss weights from 1 to 5.
+- Saved the optimized model locally as `temperature_pinn_optimized.pt`.
+- Updated `compare_models.py` to evaluate all three models on the same 1,000 test points.
+
+#### Day 7 Model Comparison
+
+| Model | MAE (K) | RMSE (K) |
+|---|---:|---:|
+| Supervised MLP | 7.3579 | 9.6585 |
+| Original PINN | 20.3259 | 27.2020 |
+| Optimized PINN | 11.8264 | 14.8997 |
+
+**Results:** The optimized PINN reduced MAE by approximately 41.8% and RMSE by approximately 45.2% compared with the original PINN on the shared test set.
+
+**Observation:** The supervised MLP still achieved the lowest prediction errors. Further PINN training and optimization may improve accuracy.
+
+**Note:** Model checkpoints are stored locally in `scientific_ml/outputs/` and are not committed to GitHub.
 
 ## Current Limitations
 
