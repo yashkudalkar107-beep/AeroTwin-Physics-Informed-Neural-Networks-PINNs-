@@ -1,41 +1,26 @@
+"""Generate parity and error-distribution plots into scientific_ml/figures/."""
 
+import os
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
 import torch
-from torch import nn
 
-# Same neural network architecture used during training
-class TemperatureMLP(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.network = nn.Sequential(
-            nn.Linear(4, 64),
-            nn.Tanh(),
-            nn.Linear(64, 64),
-            nn.Tanh(),
-            nn.Linear(64, 1)
-        )
-
-    def forward(self, x):
-        return self.network(x)
-
+try:
+    from scientific_ml.model import load_temperature_checkpoint
+except ImportError:  # Support running directly as `python scientific_ml/plot.py`
+    from model import load_temperature_checkpoint
 
 BASE_DIR = Path(__file__).resolve().parent
+FIGURES_DIR = BASE_DIR / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 # Load trained model
-checkpoint = torch.load(
+model, target_mean, target_std = load_temperature_checkpoint(
     BASE_DIR / "outputs" / "temperature_mlp.pth",
-    map_location="cpu",
-    weights_only=True
+    device="cpu",
 )
-
-model = TemperatureMLP()
-model.load_state_dict(checkpoint["model_state_dict"])
-model.eval()
-
-target_mean = checkpoint["target_mean"]
-target_std = checkpoint["target_std"]
 
 # Load test dataset
 with np.load(BASE_DIR / "data" / "heat_dataset.npz") as data:
@@ -43,8 +28,8 @@ with np.load(BASE_DIR / "data" / "heat_dataset.npz") as data:
     y = data["targets"].astype(np.float32).reshape(-1, 1)
 
 # Reproduce Day 3 test split
-rng = np.random.default_rng(42)
-indices = rng.permutation(len(X))
+np.random.seed(42)
+indices = np.random.permutation(len(X))
 test_idx = indices[int(0.8 * len(X)):]
 
 X_test = torch.from_numpy(X[test_idx])
@@ -54,8 +39,7 @@ y_test = y[test_idx]
 with torch.no_grad():
     predictions = model(X_test).numpy()
 
-predictions = predictions * target_std + target_mean
-predictions = predictions.flatten()
+predictions = (predictions * target_std + target_mean).flatten()
 actual = y_test.flatten()
 
 # Plot actual vs predicted temperatures
@@ -71,11 +55,10 @@ plt.ylabel("Predicted Temperature (K)")
 plt.title("AeroTwin: Actual vs Predicted Temperature")
 plt.grid(True)
 plt.tight_layout()
-
-output_dir = BASE_DIR / "outputs"
-output_dir.mkdir(exist_ok=True)
-plt.savefig(output_dir / "actual_vs_predicted.png", dpi=150)
-plt.show()
+plt.savefig(FIGURES_DIR / "actual_vs_predicted.png", dpi=150)
+if os.environ.get("MPLBACKEND", "").lower() != "agg":
+    plt.show()
+plt.close()
 
 # Plot prediction errors
 errors = predictions - actual
@@ -87,7 +70,9 @@ plt.ylabel("Frequency")
 plt.title("AeroTwin: Prediction Error Distribution")
 plt.grid(True)
 plt.tight_layout()
-plt.savefig(output_dir / "prediction_errors.png", dpi=150)
-plt.show()
+plt.savefig(FIGURES_DIR / "prediction_errors.png", dpi=150)
+if os.environ.get("MPLBACKEND", "").lower() != "agg":
+    plt.show()
+plt.close()
 
 print("Visualization completed successfully!")

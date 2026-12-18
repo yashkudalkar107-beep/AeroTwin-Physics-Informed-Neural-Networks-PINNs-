@@ -85,4 +85,4 @@ The next development phase will focus on:
 1. Introducing physics-based loss using the heat equation.
 2. Calculating PDE residuals using automatic differentiation.
 3. Generating collocation points within the computational domain.
-4. Combining data loss
+4. Combining data loss with physics-informed PDE residual, initial condition, and boundary condition losses.
