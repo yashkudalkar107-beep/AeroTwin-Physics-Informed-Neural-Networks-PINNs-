@@ -4,14 +4,25 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
-# DeepXDE reads DDE_BACKEND at import time.
-os.environ.setdefault("DDE_BACKEND", "pytorch")
+# This module owns a PyTorch-backed solver. Set the backend before DeepXDE is
+# imported, and fail clearly if another module already loaded a different one.
+if "deepxde" in sys.modules:
+    import deepxde as dde
 
-import deepxde as dde
+    if dde.backend.backend_name != "pytorch":
+        raise RuntimeError(
+            "DeepXDE was already imported with a non-PyTorch backend; "
+            "start a fresh process with DDE_BACKEND=pytorch."
+        )
+else:
+    os.environ["DDE_BACKEND"] = "pytorch"
+    import deepxde as dde
+
 import numpy as np
 import torch
 
