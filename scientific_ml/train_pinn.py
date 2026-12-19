@@ -103,6 +103,7 @@ def train_forward_pinn(
     w_bc: float = 1.0,
     seed: int = 42,
     device: torch.device | str = DEVICE,
+    output_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Train forward 3D heat PINN with Adam warmup followed by L-BFGS refinement."""
     torch.manual_seed(seed)
@@ -142,7 +143,11 @@ def train_forward_pinn(
             batch.boundary,
             bc_target,
         )
+        if not torch.isfinite(total_loss):
+            raise FloatingPointError(f"Non-finite PINN loss at Adam epoch {epoch}: {breakdown}")
         total_loss.backward()
+        if any(parameter.grad is not None and not torch.isfinite(parameter.grad).all() for parameter in model.parameters()):
+            raise FloatingPointError(f"Non-finite PINN gradient at Adam epoch {epoch}")
         optimizer.step()
         scheduler.step()
 
@@ -181,7 +186,11 @@ def train_forward_pinn(
                 batch.boundary,
                 bc_target,
             )
+            if not torch.isfinite(total_loss):
+                raise FloatingPointError("Non-finite PINN loss during L-BFGS optimization")
             total_loss.backward()
+            if any(parameter.grad is not None and not torch.isfinite(parameter.grad).all() for parameter in model.parameters()):
+                raise FloatingPointError("Non-finite PINN gradient during L-BFGS optimization")
             lbfgs_eval_counter["count"] += 1
             return total_loss
 
@@ -220,7 +229,7 @@ def train_forward_pinn(
     pde_mae = float(torch.mean(torch.abs(residual)).item())
     pde_rms = float(torch.sqrt(torch.mean(residual**2)).item())
 
-    output_dir = Path(__file__).resolve().parent / "outputs"
+    output_dir = Path(output_dir) if output_dir is not None else Path(__file__).resolve().parent / "outputs"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     state_path = output_dir / "temperature_pinn.pt"
