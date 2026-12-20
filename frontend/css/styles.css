@@ -21,12 +21,24 @@ body {
 }
 .sidebar {
   background: #0e1526; border: 1px solid #233252; border-radius: 10px;
-  padding: 14px; display: flex; flex-direction: column; gap: 12px;
+  padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
 }
 .card { background: #131d33; border: 1px solid #233252; border-radius: 8px; padding: 10px; font-size: 12px; }
 label { display: block; font-size: 11px; color: #8ea0c0; margin-bottom: 4px; }
 input[type="range"] { width: 100%; accent-color: #38bdf8; }
+.select {
+  width: 100%; background: #0b1222; color: #e6edf7; border: 1px solid #233252;
+  border-radius: 6px; padding: 6px 8px; font-size: 12px;
+}
 .legend {
   height: 10px; border-radius: 4px; margin: 6px 0;
   background: linear-gradient(90deg, #0d0887, #7e03a8, #cc4778, #f89540, #f0f921);
+}
+.status-text { font-size: 12px; font-weight: 600; }
+.status-ok .status-text { color: #4ade80; }
+.status-loading .status-text { color: #38bdf8; }
+.status-error .status-text { color: #f87171; }
+.metrics-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px;
+  margin-top: 6px; font-size: 11px; color: #cbd5e1;
 }
