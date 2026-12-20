@@ -1,4 +1,4 @@
-/** Three.js 3D twisted NACA turbine blade mesh + thermal field colorizer. */
+/** Three.js 3D twisted NACA turbine blade mesh + live PINN thermal field colorizer. */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
@@ -19,6 +19,10 @@ function plasmaColor(tNorm) {
     STOPS[i][1] + (STOPS[i + 1][1] - STOPS[i][1]) * f,
     STOPS[i][2] + (STOPS[i + 1][2] - STOPS[i][2]) * f,
   ];
+}
+
+function clamp01(value) {
+  return Math.max(0, Math.min(1, value));
 }
 
 export function buildTurbineBladeGeometry(spanSegs = 24, profilePts = 36) {
@@ -76,14 +80,31 @@ export class TurbineBladeScene {
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.7), light, new THREE.GridHelper(4, 14, 0x233252, 0x131d33));
 
     this.geometry = buildTurbineBladeGeometry();
+    this.normalizedCoords = this._extractNormalizedCoords();
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.scene.add(this.mesh);
+
+    this._activeController = null;
+    this._requestSeq = 0;
 
     this._onResize = () => this.resize();
     window.addEventListener("resize", this._onResize);
     this.resize();
     this._loop();
+  }
+
+  _extractNormalizedCoords() {
+    const pos = this.geometry.getAttribute("position");
+    const coords = new Array(pos.count);
+    for (let i = 0; i < pos.count; i += 1) {
+      coords[i] = [
+        clamp01((pos.getX(i) + 1) * 0.5),
+        clamp01((pos.getY(i) + 1) * 0.5),
+        clamp01((pos.getZ(i) + 1.15) / 2.3),
+      ];
+    }
+    return coords;
   }
 
   resize() {
@@ -94,19 +115,43 @@ export class TurbineBladeScene {
     this.renderer.setSize(w, h);
   }
 
-  updateThermalField(timeSec, alpha = 0.01) {
-    const pos = this.geometry.getAttribute("position");
+  async updateThermalField(timeSec, { model = "pytorch_pinn", apiBase = "" } = {}) {
+    if (this._activeController) {
+      this._activeController.abort();
+    }
+    const controller = new AbortController();
+    this._activeController = controller;
+    const seq = ++this._requestSeq;
+
+    const response = await fetch(`${apiBase}/api/predict-field`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        coords: this.normalizedCoords,
+        time: timeSec,
+        model,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`PINN inference failed (${response.status}): ${detail}`);
+    }
+
+    const payload = await response.json();
+    if (seq !== this._requestSeq) {
+      return null;
+    }
+
     const col = this.geometry.getAttribute("color");
-    const decay = Math.exp(-3 * alpha * Math.PI * Math.PI * timeSec);
-    for (let i = 0; i < pos.count; i += 1) {
-      const x = (pos.getX(i) + 1) * 0.5;
-      const y = (pos.getY(i) + 1) * 0.5;
-      const z = (pos.getZ(i) + 1.15) / 2.3;
-      const tempK = 300 + 500 * decay * Math.sin(Math.PI * x) * Math.sin(Math.PI * y) * Math.sin(Math.PI * z);
-      const [r, g, b] = plasmaColor((tempK - 300) / 500);
+    const temps = payload.temperatures;
+    for (let i = 0; i < col.count; i += 1) {
+      const [r, g, b] = plasmaColor((temps[i] - 300) / 500);
       col.setXYZ(i, r, g, b);
     }
     col.needsUpdate = true;
+    return payload;
   }
 
   _loop() {
@@ -116,6 +161,10 @@ export class TurbineBladeScene {
   }
 
   dispose() {
+    if (this._activeController) {
+      this._activeController.abort();
+      this._activeController = null;
+    }
     cancelAnimationFrame(this._raf);
     window.removeEventListener("resize", this._onResize);
     this.controls.dispose();
