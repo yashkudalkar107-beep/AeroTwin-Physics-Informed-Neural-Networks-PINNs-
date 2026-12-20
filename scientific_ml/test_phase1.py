@@ -49,6 +49,8 @@ def test_collocation_samplers_respect_domain_and_faces() -> None:
 def test_deepxde_model_builds_with_pytorch_backend() -> None:
     assert deepxde_pinn.os.environ["DDE_BACKEND"] == "pytorch"
     assert dde.backend.backend_name == "pytorch"
+    if hasattr(torch, "get_default_device"):
+        assert torch.device(torch.get_default_device()).type == "cpu"
     model, data = build_deepxde_model(num_domain=32, num_boundary=12, num_initial=12, seed=42)
     assert model is not None
     assert data is not None

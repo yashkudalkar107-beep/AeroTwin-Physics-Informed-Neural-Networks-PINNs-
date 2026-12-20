@@ -93,7 +93,11 @@ def evaluate_model_physics(
 def _load_deepxde_adapter(ckpt_path: Path, device: torch.device) -> nn.Module | None:
     if not ckpt_path.exists():
         return None
+    prev_device = torch.get_default_device() if hasattr(torch, "get_default_device") else "cpu"
     from deepxde.nn import FNN  # lazy import after DDE_BACKEND is set
+
+    if hasattr(torch, "set_default_device"):
+        torch.set_default_device(prev_device)
 
     net = FNN([4, 64, 64, 64, 64, 1], "tanh", "Glorot normal")
     net.apply_output_transform(lambda _x, y: BASE_TEMP_K + AMPLITUDE_K * y)
