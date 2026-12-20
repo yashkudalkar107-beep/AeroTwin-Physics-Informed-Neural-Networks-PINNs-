@@ -9,6 +9,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import torch
+
+_prev_default_device = torch.get_default_device() if hasattr(torch, "get_default_device") else "cpu"
+
 # This module owns a PyTorch-backed solver. Set the backend before DeepXDE is
 # imported, and fail clearly if another module already loaded a different one.
 if "deepxde" in sys.modules:
@@ -23,8 +28,10 @@ else:
     os.environ["DDE_BACKEND"] = "pytorch"
     import deepxde as dde
 
-import numpy as np
-import torch
+    # DeepXDE's PyTorch backend calls torch.set_default_device("cuda"/"mps") on import,
+    # which breaks CPU-scoped callers/tests across the rest of the process.
+    if hasattr(torch, "set_default_device"):
+        torch.set_default_device(_prev_default_device)
 
 try:
     from scientific_ml.pinn_physics import AMPLITUDE_K, BASE_TEMP_K, DEFAULT_ALPHA
