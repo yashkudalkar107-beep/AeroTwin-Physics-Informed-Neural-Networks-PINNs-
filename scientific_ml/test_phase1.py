@@ -42,8 +42,10 @@ def test_collocation_samplers_respect_domain_and_faces() -> None:
 
     first = sample_interior_points(4096, method="uniform", seed=123)
     second = sample_interior_points(4096, method="uniform", seed=123)
+    different_seed = sample_interior_points(4096, method="uniform", seed=124)
     assert first.shape == (4096, 4)
     assert torch.equal(first, second)
+    assert not torch.equal(first, different_seed)
 
 
 def test_deepxde_model_builds_with_pytorch_backend() -> None:

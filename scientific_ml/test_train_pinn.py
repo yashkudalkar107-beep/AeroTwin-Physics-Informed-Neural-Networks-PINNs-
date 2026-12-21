@@ -15,6 +15,7 @@ def test_training_uses_collocation_roles_and_updates_model(monkeypatch) -> None:
     initial_parameters = [p.detach().clone() for p in initial_model.parameters()]
 
     observed: dict[str, torch.Tensor] = {}
+    interior_batches: list[torch.Tensor] = []
     real_loss = PhysicsInformedHeatLoss
 
     class RecordingLoss(real_loss):
@@ -26,6 +27,7 @@ def test_training_uses_collocation_roles_and_updates_model(monkeypatch) -> None:
                 boundary=bc_xyzt.detach().clone(),
                 bc_target=bc_target.detach().clone(),
             )
+            interior_batches.append(interior_xyzt.detach().clone())
             return super().forward(model, interior_xyzt, ic_xyzt, ic_target, bc_xyzt, bc_target)
 
     monkeypatch.setattr(train_pinn, "PhysicsInformedHeatLoss", RecordingLoss)
@@ -40,7 +42,7 @@ def test_training_uses_collocation_roles_and_updates_model(monkeypatch) -> None:
     )
 
     result = train_pinn.train_forward_pinn(
-        adam_epochs=1,
+        adam_epochs=5,
         lbfgs_outer_steps=0,
         n_interior=4,
         n_initial=3,
@@ -48,6 +50,7 @@ def test_training_uses_collocation_roles_and_updates_model(monkeypatch) -> None:
         seed=7,
         device="cpu",
         output_dir=Path(__file__).resolve().parent / "outputs",
+        resample_interval=2,
     )
 
     assert result["history"]
@@ -61,3 +64,8 @@ def test_training_uses_collocation_roles_and_updates_model(monkeypatch) -> None:
     assert torch.allclose(observed["ic_target"], train_pinn.analytical_temperature(observed["initial"]))
     assert torch.equal(observed["bc_target"], torch.full((6, 1), train_pinn.BASE_TEMPERATURE))
     assert any(not torch.equal(old, new) for old, new in zip(initial_parameters, result["model"].parameters()))
+    assert len(interior_batches) == 5
+    assert torch.equal(interior_batches[0], interior_batches[1])
+    assert not torch.equal(interior_batches[1], interior_batches[2])
+    assert torch.equal(interior_batches[2], interior_batches[3])
+    assert not torch.equal(interior_batches[3], interior_batches[4])
