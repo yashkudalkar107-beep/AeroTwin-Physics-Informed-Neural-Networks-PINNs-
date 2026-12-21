@@ -104,8 +104,11 @@ def train_forward_pinn(
     seed: int = 42,
     device: torch.device | str = DEVICE,
     output_dir: str | Path | None = None,
+    resample_interval: int | None = None,
 ) -> dict[str, Any]:
-    """Train forward 3D heat PINN with Adam warmup followed by L-BFGS refinement."""
+    """Train a PINN, optionally refreshing its collocation batch every N Adam epochs."""
+    if resample_interval is not None and resample_interval < 1:
+        raise ValueError("resample_interval must be positive or None")
     torch.manual_seed(seed)
     np.random.seed(seed)
     target_device = torch.device(device)
@@ -133,6 +136,19 @@ def train_forward_pinn(
 
     print(f"Training Forward PINN on {target_device} ({sampling_method}: {n_interior} interior, {n_initial} IC, {n_boundary} BC)")
     for epoch in range(1, adam_epochs + 1):
+        if resample_interval is not None and epoch > 1 and (epoch - 1) % resample_interval == 0:
+            batch = generate_collocation_batch(
+                n_interior=n_interior,
+                n_initial=n_initial,
+                n_boundary=n_boundary,
+                method=sampling_method,
+                seed=seed + epoch,
+                device=target_device,
+            )
+            ic_target = analytical_temperature(batch.initial, alpha=ALPHA)
+            bc_target = torch.full(
+                (len(batch.boundary), 1), BASE_TEMPERATURE, dtype=torch.float32, device=target_device
+            )
         model.train()
         optimizer.zero_grad()
         total_loss, breakdown = loss_fn(
