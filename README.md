@@ -1,232 +1,67 @@
-# AeroTwin — Industrial Digital Twin
+# AeroTwin
 
-## Project Overview
+AeroTwin is a staged scientific machine learning project for exploring transient temperature prediction and an eventual interactive turbine digital twin. The current scientific workflow uses a manufactured analytical heat solution on a normalized unit cube. It has not been validated against real turbine CFD, sensor, or experimental data.
 
-AeroTwin is a staged scientific machine learning project for exploring transient temperature fields in turbine blade systems.
+## Scientific ML implementation
 
-The project aims to combine governing heat-transfer equations, machine learning, and interactive 3D visualization to develop an industrial thermal digital twin prototype.
+### Week 1: supervised baseline
 
-## Problem and Objectives
+Week 1 generates synthetic samples from the analytical temperature field and trains a supervised PyTorch MLP mapping `(x, y, z, t)` to temperature. The baseline includes training, prediction, evaluation, and plots. It learns from synthetic target temperatures; it does not enforce the PDE as a training loss.
 
-Industrial thermal systems are complex and expensive to model. AeroTwin aims to explore scientific machine learning approaches for thermal prediction and visualization.
+### Week 2: physics-informed models
 
-The main objectives are:
+Week 2 adds a custom PyTorch PINN workflow and a DeepXDE integration. The custom model combines PDE residual, initial-condition (IC), and boundary-condition (BC) losses. `scientific_ml/train_pinn.py` supports Adam warmup, optional periodic collocation resampling, and L-BFGS refinement. `scientific_ml/deepxde_pinn.py` constructs and trains a DeepXDE `TimePDE` using its PyTorch backend.
 
-- Study transient heat conduction in three-dimensional systems.
-- Establish a mathematical foundation for temperature prediction.
-- Generate synthetic analytical temperature datasets.
-- Develop a supervised neural network baseline.
-- Introduce Physics-Informed Neural Networks (PINNs).
-- Develop an interactive 3D digital twin dashboard.
+The governing equation is the 3D transient heat equation with constant diffusivity and no source:
 
-## Planned Architecture
+`T_t = alpha (T_xx + T_yy + T_zz)`
 
-- `scientific_ml/` — Analytical data generation, neural network development, training, prediction, and evaluation.
-- `docs/` — Mathematical derivation, assumptions, and technical documentation.
-- `frontend/` — Planned interactive React and Three.js dashboard.
+The custom residual is `T_t - alpha (T_xx + T_yy + T_zz)`. PyTorch autograd computes the temporal derivative and spatial first and second derivatives. The current manufactured field is `T = 300 + 500 exp(-3 alpha pi^2 t) sin(pi x) sin(pi y) sin(pi z)`, with `alpha = 0.01`. The corresponding benchmark has 300 K on spatial faces and its analytical field at `t=0`.
 
-## Mathematical Foundation
+`scientific_ml/collocation.py` supplies seeded uniform, Latin hypercube, and Sobol sampling for interior, initial, and boundary points. The training function accepts thousands of points by default and can refresh its full batch at a configured Adam epoch interval. L-BFGS uses the latest batch from Adam and does not resample during its refinement.
 
-The general transient heat conduction equation is:
+## Setup
 
-\[
-\rho c_p \frac{\partial T}{\partial t} = k\nabla^2 T + Q
-\]
-
-Assuming constant homogeneous isotropic material properties and no internal heat source, the equation reduces to:
-
-\[
-\frac{\partial T}{\partial t} = \alpha \nabla^2 T
-\]
-
-Where:
-
-- T = Temperature
-- t = Time
-- k = Thermal conductivity
-- ρ = Material density
-- cp = Specific heat capacity
-- Q = Internal heat source
-- α = Thermal diffusivity
-
-Thermal diffusivity is defined as:
-
-\[
-\alpha = \frac{k}{\rho c_p}
-\]
-
-The planned analytical benchmark uses α = 0.01 on normalized space and time.
-
-The closed-form temperature field is:
-
-\[
-T = 300 + 500e^{-3\alpha\pi^2t}
-\sin(\pi x)\sin(\pi y)\sin(\pi z)
-\]
-
-Detailed assumptions, derivation, and limitations are documented in the [mathematical model note](docs/week1_mathematical_model.md).
-
-## Technology Stack
-
-### Scientific Machine Learning
-
-- Python
-- NumPy
-- PyTorch
-- Matplotlib
-- Scikit-learn
-
-### Planned Frontend
-
-- React
-- Vite
-- Three.js
-- React Three Fiber
-- Drei
-- Lucide Icons
-
-### Development Tools
-
-- Visual Studio Code
-- Git
-- GitHub
-
-## Environment Setup
-
-Use Python 3.10 or newer.
-
-Create a virtual environment:
+Use Python 3.10 or newer. From the repository root in PowerShell:
 
 ```powershell
-py -m venv .venv
-```
-
-Activate the environment:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-Install the required dependencies:
-
-```powershell
+py -m venv scientific_ml\.venv
+scientific_ml\.venv\Scripts\Activate.ps1
 python -m pip install -r scientific_ml\requirements.txt
 ```
 
-## Current Project Structure
+The requirements file includes PyTorch, NumPy, SciPy, pytest, and DeepXDE, along with the project's other scientific and service dependencies. `deepxde_pinn.py` selects the PyTorch backend before importing DeepXDE; if DeepXDE was already imported with another backend, use a fresh process.
 
-```text
-AeroTwin/
-├── docs/
-│   └── week1_mathematical_model.md
-├── scientific_ml/
-│   └── requirements.txt
-├── .gitignore
-└── README.md
+Run the relevant scientific ML tests from the repository root:
+
+```powershell
+scientific_ml\.venv\Scripts\python.exe -m pytest -p no:cacheprovider scientific_ml\test_phase1.py scientific_ml\test_model.py scientific_ml\test_pinn_physics.py scientific_ml\test_train_pinn.py -q
 ```
 
-## Development Progress
+## Repository map
 
-### Week 1 — Day 1
+```text
+docs/                         Mathematical notes and Week 1/2 reports
+frontend/                     Browser dashboard prototype
+scientific_ml/dataset.py      Synthetic analytical dataset
+scientific_ml/model.py        Shared MLP and checkpoint loader
+scientific_ml/train_mlp.py    Week 1 supervised training
+scientific_ml/pinn_physics.py Autograd PDE residual and composite PINN loss
+scientific_ml/collocation.py  Interior, IC, and BC samplers
+scientific_ml/train_pinn.py   Custom PyTorch PINN training
+scientific_ml/deepxde_pinn.py DeepXDE PINN integration
+scientific_ml/test_*.py       Scientific ML and PINN tests
+```
 
-- [x] Project initialization
-- [x] Problem statement and objectives
-- [x] Technology stack selection
-- [x] Mathematical foundation documentation
-- [x] Python dependency configuration
-- [x] Synthetic dataset generation
-- [x] Neural network implementation
-- [x] Model training
-- [x] Prediction and evaluation
-- [ ] Frontend development
-- [ ] 3D turbine blade visualization
+The `scientific_ml/pinn/` package currently contains a package marker and its own DeepXDE requirement note; the active PINN modules remain directly under `scientific_ml/`.
 
-### Day 3 – Neural Network Training
+## Known limitations
 
-- Implemented a PyTorch MLP neural network.
-- Trained the model using synthetic temperature data.
-- Evaluated predictions on unseen test data.
-- Test MAE: 7.4425
-- Test RMSE: 9.8128
-- Saved the trained model locally.
+- The domain is the normalized unit cube with normalized time and fixed benchmark diffusivity.
+- IC/BC targets correspond to the current manufactured analytical solution.
+- Collocation refresh is periodic, not adaptive to residual hot spots. L-BFGS uses the final Adam batch.
+- Short CPU tests verify integration and derivatives, not full convergence or production accuracy. GPU determinism has not been established.
+- No real turbine CFD, experimental, or sensor validation has been performed; complex blade geometry, variable properties, heat sources, and measured boundary conditions are not represented.
+- Frontend integration, inverse calibration, and deployment work remain future steps.
 
-### Day 4 - Model Prediction and Evaluation
-
-- Implemented `predict.py` for temperature prediction.
-- Implemented `evaluate.py` for model evaluation.
-- Evaluated the model on 2,400 test samples.
-- Test MAE: 7.4425 K
-- Test RMSE: 9.8128 K
-- Successfully tested temperature prediction.
-
-### Day 5 - Model Visualization
-
-- Created `plot.py` using Matplotlib.
-- Generated an actual vs predicted temperature scatter plot.
-- Generated a prediction error distribution histogram.
-- Saved both visualizations as PNG files.
-- Added the visualizations to `scientific_ml/figures/` for project documentation.
-
-![Actual vs Predicted Temperature](scientific_ml/figures/actual_vs_predicted.png)
-
-![Prediction Error Distribution](scientific_ml/figures/prediction_errors.png)
-
-### Day 6 - Physics-Informed Neural Network (PINN)
-
-- Implemented a Physics-Informed Neural Network using PyTorch.
-- Added a physics loss based on the 3D heat equation.
-- Enforced initial and boundary conditions during training.
-- Trained the PINN for 1,000 epochs.
-- Created `train_pinn.py` and `compare_models.py`.
-- Evaluated the supervised MLP and PINN on the same 1,000 randomly generated test points.
-
-#### Model Comparison
-
-| Model | MAE (K) | RMSE (K) |
-|---|---:|---:|
-| Supervised MLP | 7.3596 | 9.5670 |
-| PINN | 21.6350 | 29.2654 |
-
-**Observation:** The supervised MLP achieved lower prediction errors on this test set. Further PINN optimization and loss-weight tuning may improve its performance.
-
-**Note:** Trained model checkpoints are stored locally in `scientific_ml/outputs/` and are not committed to GitHub.
-
-### Day 7 - PINN Optimization and Model Comparison
-
-- Created `scientific_ml/optimize_pinn.py` to improve PINN training.
-- Increased training epochs from 1,000 to 3,000.
-- Reduced the learning rate from 0.001 to 0.0005.
-- Increased initial-condition and boundary-condition loss weights from 1 to 5.
-- Saved the optimized model locally as `temperature_pinn_optimized.pt`.
-- Updated `compare_models.py` to evaluate all three models on the same 1,000 test points.
-
-#### Day 7 Model Comparison
-
-| Model | MAE (K) | RMSE (K) |
-|---|---:|---:|
-| Supervised MLP | 7.3579 | 9.6585 |
-| Original PINN | 20.3259 | 27.2020 |
-| Optimized PINN | 11.8264 | 14.8997 |
-
-**Results:** The optimized PINN reduced MAE by approximately 41.8% and RMSE by approximately 45.2% compared with the original PINN on the shared test set.
-
-**Observation:** The supervised MLP still achieved the lowest prediction errors. Further PINN training and optimization may improve accuracy.
-
-**Note:** Model checkpoints are stored locally in `scientific_ml/outputs/` and are not committed to GitHub.
-
-## Current Limitations
-
-The proposed analytical temperature field is a synthetic benchmark, not turbine sensor data or CFD simulation data.
-
-The mathematical domain is a normalized unit cube with normalized time. The supervised PyTorch neural network baseline has been trained and evaluated on synthetic temperature data. Physics-informed loss and frontend integration remain planned development stages.
-
-## Roadmap
-
-- **Week 1:** Mathematical foundation, synthetic dataset, supervised neural network baseline, and dashboard prototype.
-- **Week 2:** Physics-informed residual and initial/boundary constraints.
-- **Week 3:** Inverse parameter estimation and sensor-informed calibration.
-- **Week 4:** Model integration with the 3D digital twin and deployment optimization.
-
-## Project Status
-
-Under active development.
+See [Week 2 Day 6 validation](docs/week2_day6_implementation_report.md) and [Week 2 Day 7 final report](docs/week2_day7_final_report.md) for implementation and test details.
