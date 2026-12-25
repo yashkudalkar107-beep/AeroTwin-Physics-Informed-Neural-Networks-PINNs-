@@ -1,10 +1,12 @@
-# AeroTwin PINN package
+# PINN package note
 
-This package is reserved for the Week 2+ physics-informed workflow and is kept
-separate from the Week 1 supervised MLP. See
-[`docs/week2_day1_pinn_architecture.md`](../../docs/week2_day1_pinn_architecture.md)
-for the architecture and environment plan.
+The active Week 2 PINN implementation is currently organized in the parent `scientific_ml/` package rather than inside this subpackage:
 
-Planned modules are `model.py`, `physics.py`, `collocation.py`, and `train.py`.
-They are intentionally not implemented yet. PINN-only dependencies are listed
-in `requirements.txt`.
+- `pinn_physics.py`: PyTorch autograd derivatives, heat-equation residual, and composite PDE/IC/BC loss.
+- `collocation.py`: seeded uniform, Latin hypercube, and Sobol sampling.
+- `train_pinn.py`: custom PyTorch PINN with Adam, optional periodic resampling, and L-BFGS.
+- `deepxde_pinn.py`: DeepXDE `TimePDE` implementation configured for its PyTorch backend.
+
+This directory is a package marker and dependency note, not a separate implementation. Its `requirements.txt` pins DeepXDE 1.15.1 and documents the PyTorch backend. The project-wide dependency set is in `../requirements.txt`; install from the repository root with `python -m pip install -r scientific_ml/requirements.txt`.
+
+See the [root README](../../README.md) for setup and test commands, and the [Week 2 Day 7 report](../../docs/week2_day7_final_report.md) for architecture, validation, and limitations.
