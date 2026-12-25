@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import tempfile
 
 import torch
 
@@ -27,26 +29,36 @@ def test_default_architecture_has_four_hidden_layers_of_64_tanh() -> None:
     assert out.shape == (5, 1)
 
 
-def test_checkpoint_roundtrip(tmp_path: Path) -> None:
+def test_checkpoint_roundtrip() -> None:
     model = TemperatureMLP()
-    ckpt_path = tmp_path / "test_ckpt.pth"
-    torch.save(
-        {
-            "model_state_dict": model.state_dict(),
-            "target_mean": 350.0,
-            "target_std": 50.0,
-            "model_config": {
-                "in_features": model.in_features,
-                "hidden_dim": model.hidden_dim,
-                "num_hidden_layers": model.num_hidden_layers,
-                "out_features": model.out_features,
+    temp_parent = Path(os.environ["LOCALAPPDATA"]) / "Temp"
+    fd, temp_name = tempfile.mkstemp(prefix="aerotwin_checkpoint_", suffix=".pth", dir=temp_parent)
+    os.close(fd)
+    ckpt_path = Path(temp_name)
+    try:
+        torch.save(
+            {
+                "model_state_dict": model.state_dict(),
+                "target_mean": 350.0,
+                "target_std": 50.0,
+                "model_config": {
+                    "in_features": model.in_features,
+                    "hidden_dim": model.hidden_dim,
+                    "num_hidden_layers": model.num_hidden_layers,
+                    "out_features": model.out_features,
+                },
             },
-        },
-        ckpt_path,
-    )
-    loaded, mean, std = load_temperature_checkpoint(ckpt_path, device="cpu")
-    assert mean == 350.0
-    assert std == 50.0
-    x = torch.rand((3, 4), dtype=torch.float32)
-    with torch.no_grad():
-        assert torch.allclose(model(x), loaded(x))
+            ckpt_path,
+        )
+        assert ckpt_path.is_file()
+        assert ckpt_path.stat().st_size > 0
+        loaded, mean, std = load_temperature_checkpoint(ckpt_path, device="cpu")
+        assert mean == 350.0
+        assert std == 50.0
+        assert all(torch.equal(a, b) for a, b in zip(model.parameters(), loaded.parameters()))
+        x = torch.rand((3, 4), dtype=torch.float32)
+        with torch.no_grad():
+            assert torch.allclose(model(x), loaded(x), rtol=1e-6, atol=1e-7)
+    finally:
+        if ckpt_path.exists():
+            ckpt_path.unlink()
