@@ -10,7 +10,11 @@ const STOPS = [
   [0.94, 0.98, 0.13],
 ];
 
-function plasmaColor(tNorm) {
+export function normalizeTemperature(value, min, max) {
+  return max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0.5;
+}
+
+export function plasmaColor(tNorm) {
   const c = Math.max(0, Math.min(1, tNorm)) * (STOPS.length - 1);
   const i = Math.min(STOPS.length - 2, Math.floor(c));
   const f = c - i;
@@ -63,25 +67,107 @@ export class TurbineBladeScene {
   constructor(mountEl) {
     this.mountEl = mountEl;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 50);
-    this.camera.position.set(2.2, 1.4, 2.5);
+    this.scene.background = new THREE.Color(0x070c16);
+    this.scene.fog = new THREE.Fog(0x070c16, 7, 16);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
+    this.camera.position.set(2.35, 1.65, 1.9);
+    this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     mountEl.appendChild(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.07;
+    this.controls.target.set(0, 0, 0);
+    this.controls.minDistance = 2.2;
+    this.controls.maxDistance = 9;
 
-    const light = new THREE.DirectionalLight(0xffffff, 1.2);
-    light.position.set(3, 5, 4);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7), light, new THREE.GridHelper(4, 14, 0x233252, 0x131d33));
+    const hemi = new THREE.HemisphereLight(0xc9ddff, 0x202a38, 1.45);
+    const key = new THREE.DirectionalLight(0xfff2dc, 3.2);
+    key.position.set(3.5, 4.5, 2.5);
+    const fill = new THREE.DirectionalLight(0x87bfff, 1.35);
+    fill.position.set(-4, 1.5, 2);
+    const rim = new THREE.DirectionalLight(0x8e83ff, 2.0);
+    rim.position.set(0.5, 3.5, -4);
+    this.scene.add(hemi, key, fill, rim);
+
+    this.grid = new THREE.GridHelper(4.6, 20, 0x52708d, 0x26384e);
+    this.grid.position.y = -0.62;
+    this.grid.material.transparent = true;
+    this.grid.material.opacity = 0.42;
+    this.scene.add(this.grid);
 
     this.geometry = buildTurbineBladeGeometry();
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide });
+    this.material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.42,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+      emissive: 0x111827,
+      emissiveIntensity: 0.12,
+    });
     this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.scene.add(this.mesh);
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    this.bladeGroup = new THREE.Group();
+    this.bladeGroup.add(this.mesh);
+
+    // Keep the engineering surface mesh visible as a quiet overlay when requested.
+    this.wireGeometry = new THREE.WireframeGeometry(this.geometry);
+    this.wireMaterial = new THREE.LineBasicMaterial({
+      color: 0x102b40,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    this.wireframe = new THREE.LineSegments(this.wireGeometry, this.wireMaterial);
+    this.wireframe.visible = false;
+    this.bladeGroup.add(this.wireframe);
+
+    this.probeMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 18, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: true, toneMapped: false }),
+    );
+    this.probeMarker.visible = false;
+    this.bladeGroup.add(this.probeMarker);
+    this.onProbe = null;
+    this.raycaster = new THREE.Raycaster();
+    this.pointerNdc = new THREE.Vector2();
+    this._onCanvasClick = (event) => {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.pointerNdc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+      const hit = this.raycaster.intersectObject(this.mesh, false)[0];
+      if (!hit) return;
+      const localPoint = this.mesh.worldToLocal(hit.point.clone());
+      const normal = hit.face?.normal?.clone().normalize() || new THREE.Vector3(0, 1, 0);
+      this.probeMarker.position.copy(localPoint).addScaledVector(normal, 0.018);
+      this.probeMarker.visible = true;
+      const point = {
+        x: normalizeTemperature(localPoint.x, -1, 1),
+        y: normalizeTemperature(localPoint.y, -1, 1),
+        z: normalizeTemperature(localPoint.z, -1.15, 1.15),
+      };
+      this.onProbe?.(point);
+    };
+    this.renderer.domElement.addEventListener("click", this._onCanvasClick);
+
+    const bounds = new THREE.Box3().setFromObject(this.mesh);
+    const center = bounds.getCenter(new THREE.Vector3());
+    this.bladeGroup.scale.setScalar(1.22);
+    this.bladeGroup.position.copy(center).multiplyScalar(-1.22);
+    this.scene.add(this.bladeGroup);
 
     this._onResize = () => this.resize();
     window.addEventListener("resize", this._onResize);
+    this._resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(this._onResize) : null;
+    this._resizeObserver?.observe(mountEl);
     this.resize();
     this._loop();
   }
@@ -94,19 +180,43 @@ export class TurbineBladeScene {
     this.renderer.setSize(w, h);
   }
 
-  updateThermalField(timeSec, alpha = 0.01) {
+  getModelCoordinates() {
+    const pos = this.geometry.getAttribute("position");
+    const points = [];
+    for (let i = 0; i < pos.count; i += 1) {
+      points.push([(pos.getX(i) + 1) * 0.5, (pos.getY(i) + 1) * 0.5, (pos.getZ(i) + 1.15) / 2.3]);
+    }
+    return points;
+  }
+
+  updateThermalField(temperatures, scaleMinK = 300, scaleMaxK = 800) {
     const pos = this.geometry.getAttribute("position");
     const col = this.geometry.getAttribute("color");
-    const decay = Math.exp(-3 * alpha * Math.PI * Math.PI * timeSec);
+    if (!Array.isArray(temperatures) || temperatures.length !== pos.count || temperatures.some((v) => !Number.isFinite(v))) {
+      throw new Error("Prediction count or values do not match blade vertices.");
+    }
     for (let i = 0; i < pos.count; i += 1) {
-      const x = (pos.getX(i) + 1) * 0.5;
-      const y = (pos.getY(i) + 1) * 0.5;
-      const z = (pos.getZ(i) + 1.15) / 2.3;
-      const tempK = 300 + 500 * decay * Math.sin(Math.PI * x) * Math.sin(Math.PI * y) * Math.sin(Math.PI * z);
-      const [r, g, b] = plasmaColor((tempK - 300) / 500);
+      const [r, g, b] = plasmaColor(normalizeTemperature(temperatures[i], scaleMinK, scaleMaxK));
       col.setXYZ(i, r, g, b);
     }
     col.needsUpdate = true;
+  }
+
+  setHeatmapEnabled(enabled) {
+    this.material.vertexColors = Boolean(enabled);
+    this.material.needsUpdate = true;
+  }
+
+  setWireframeEnabled(enabled) {
+    this.wireframe.visible = Boolean(enabled);
+  }
+
+  setProbeHandler(handler) {
+    this.onProbe = handler;
+  }
+
+  clearProbe() {
+    this.probeMarker.visible = false;
   }
 
   _loop() {
@@ -118,8 +228,14 @@ export class TurbineBladeScene {
   dispose() {
     cancelAnimationFrame(this._raf);
     window.removeEventListener("resize", this._onResize);
+    this._resizeObserver?.disconnect();
+    this.renderer.domElement.removeEventListener("click", this._onCanvasClick);
     this.controls.dispose();
     this.geometry.dispose();
+    this.wireGeometry.dispose();
+    this.wireMaterial.dispose();
+    this.probeMarker.geometry.dispose();
+    this.probeMarker.material.dispose();
     this.material.dispose();
     this.renderer.dispose();
   }
