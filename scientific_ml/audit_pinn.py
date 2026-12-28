@@ -95,8 +95,6 @@ def _load_deepxde_adapter(ckpt_path: Path, device: torch.device) -> nn.Module | 
         return None
     from deepxde.nn import FNN  # lazy import after DDE_BACKEND is set
 
-import utils.transport
-import utils.session
     net = FNN([4, 64, 64, 64, 64, 1], "tanh", "Glorot normal")
     net.apply_output_transform(lambda _x, y: BASE_TEMP_K + AMPLITUDE_K * y)
     state = torch.load(ckpt_path, map_location=device, weights_only=True)
