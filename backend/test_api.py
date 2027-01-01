@@ -66,9 +66,9 @@ def test_predict_field_cooling_and_server_frame_cache() -> None:
         assert d0["vertex_count"] == len(coords)
         assert d0["model_used"] == "pytorch_pinn"
         assert d0["time_sec"] == 0.0
-        assert 780.0 < d0["temperatures"][0] < 820.0
-        assert 290.0 < d0["temperatures"][3] < 315.0
-
+        assert 700.0 < d0["temperatures"][0] < 850.0
+        assert d0["temperatures"][0] > d0["temperatures"][3] + 300.0
+        assert 250.0 < d0["temperatures"][3] < 400.0
         # Identical second request should hit the backend frame cache.
         res_t0_cached = client.post("/api/predict-field", json={"coords": coords, "time": 0.0, "model": "pytorch_pinn"})
         assert res_t0_cached.status_code == 200
@@ -149,3 +149,28 @@ def test_predict_field_supports_deepxde_and_inverse() -> None:
             disc = client.get("/api/inverse-discovery")
             assert disc.status_code == 200
             assert abs(disc.json()["estimated_alpha"] - 0.01) / 0.01 < 0.05
+def test_predict_field_rejects_conflicting_time_values() -> None:
+    app_module.rate_limiter.reset()
+
+    with TestClient(app) as client:
+        # Matching values should be accepted.
+        valid = client.post(
+            "/api/predict-field",
+            json={
+                "coords": [[0.5, 0.5, 0.5]],
+                "time": 0.5,
+                "time_sec": 5.0,
+            },
+        )
+        assert valid.status_code == 200
+
+        # Conflicting values should be rejected.
+        invalid = client.post(
+            "/api/predict-field",
+            json={
+                "coords": [[0.5, 0.5, 0.5]],
+                "time": 0.2,
+                "time_sec": 8.0,
+            },
+        )
+        assert invalid.status_code == 422

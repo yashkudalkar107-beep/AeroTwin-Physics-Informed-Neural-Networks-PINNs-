@@ -86,6 +86,16 @@ class PredictFieldRequest(BaseModel):
             raise ValueError("'time' must be finite")
         if self.time_sec is not None and not math.isfinite(self.time_sec):
             raise ValueError("'time_sec' must be finite")
+        if self.time is not None and self.time_sec is not None:
+            expected_time_sec = self.time * PLAYBACK_WINDOW_SEC
+
+            if not math.isclose(
+                self.time_sec,
+                expected_time_sec,
+                rel_tol=1e-9,
+                abs_tol=1e-9,
+            ):
+                raise ValueError("'time' and 'time_sec' must represent the same time")
         if self.time is None and self.time_sec is not None:
             self.time = float(self.time_sec) / PLAYBACK_WINDOW_SEC
         elif self.time_sec is None and self.time is not None:
