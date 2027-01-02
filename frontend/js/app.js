@@ -28,6 +28,7 @@ function App() {
   const [selectedModel, setSelectedModel] = useState("pytorch_pinn");
   const [availableModels, setAvailableModels] = useState(["pytorch_pinn"]);
   const [telemetry, setTelemetry] = useState(null);
+  const [hoverProbe, setHoverProbe] = useState(null);
   const [audit, setAudit] = useState(null);
   const [inverseInfo, setInverseInfo] = useState(null);
   const [status, setStatus] = useState({ state: "loading", message: "Connecting to PINN backend..." });
@@ -36,7 +37,11 @@ function App() {
 
   useEffect(() => {
     if (mountRef.current && !sceneRef.current) {
-      sceneRef.current = new TurbineBladeScene(mountRef.current, bladeType);
+      sceneRef.current = new TurbineBladeScene(mountRef.current, bladeType, {
+        onHover: setHoverProbe,
+      });
+    } else if (sceneRef.current) {
+      sceneRef.current.setOnHover(setHoverProbe);
     }
     let cancelled = false;
     fetch(`${API_BASE}/api/health`)
@@ -127,6 +132,12 @@ function App() {
   const activeAudit = selectedModel === "inverse_pinn" ? null : audit?.models?.[activeAuditKey];
   const activeBladeMeta = BLADE_CATALOG.find((b) => b.id === bladeType) || BLADE_CATALOG[0];
   const timeNorm = timeSec / WINDOW_SEC;
+  const tooltipStyle = hoverProbe
+    ? {
+        left: `${Math.min(Math.max(12, hoverProbe.screenX + 16), Math.max(12, hoverProbe.viewportW - 190))}px`,
+        top: `${Math.min(Math.max(12, hoverProbe.screenY - 16), Math.max(12, hoverProbe.viewportH - 76))}px`,
+      }
+    : null;
 
   return h(
     "div",
@@ -140,7 +151,21 @@ function App() {
     h(
       "main",
       { className: "main" },
-      h("div", { className: "viewport", ref: mountRef }),
+      h(
+        "div",
+        { className: "viewport", ref: mountRef },
+        hoverProbe &&
+          h(
+            "div",
+            { className: "hover-tooltip", style: tooltipStyle },
+            h("div", { className: "hover-temp" }, `${hoverProbe.tempK.toFixed(1)} K (${hoverProbe.tempC.toFixed(1)} °C)`),
+            h(
+              "div",
+              { className: "hover-coords" },
+              `x=${hoverProbe.coords[0].toFixed(2)}, y=${hoverProbe.coords[1].toFixed(2)}, z=${hoverProbe.coords[2].toFixed(2)}`
+            )
+          )
+      ),
       h(
         "aside",
         { className: "sidebar" },

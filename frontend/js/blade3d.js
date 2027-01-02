@@ -306,9 +306,10 @@ export function buildTurbineBladeGeometry(bladeType = "hp_turbine") {
 }
 
 export class TurbineBladeScene {
-  constructor(mountEl, initialBladeType = "hp_turbine") {
+  constructor(mountEl, initialBladeType = "hp_turbine", { onHover = null } = {}) {
     this.mountEl = mountEl;
     this.bladeType = initialBladeType;
+    this._onHover = onHover;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 50);
     this.camera.position.set(2.3, 1.5, 2.7);
@@ -340,10 +341,37 @@ export class TurbineBladeScene {
     this.sensorGroup.visible = false;
     this.scene.add(this.sensorGroup);
 
+    this._hoverMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    this._hoverMarker.visible = false;
+    this.scene.add(this._hoverMarker);
+
+    this._raycaster = new THREE.Raycaster();
+    this._pointerNdc = new THREE.Vector2();
+    this._lastPointerClient = null;
+    this._lastTemperatures = null;
+    this._vA = new THREE.Vector3();
+    this._vB = new THREE.Vector3();
+    this._vC = new THREE.Vector3();
+    this._bary = new THREE.Vector3();
+
     this._activeController = null;
     this._requestSeq = 0;
     this._frameCache = new Map();
     this._maxCacheEntries = 256;
+
+    this._onPointerMove = (e) => {
+      this._lastPointerClient = { clientX: e.clientX, clientY: e.clientY };
+      this._updateHoverFromClient(e.clientX, e.clientY);
+    };
+    this._onPointerLeave = () => {
+      this._lastPointerClient = null;
+      this._clearHover();
+    };
+    this.renderer.domElement.addEventListener("pointermove", this._onPointerMove);
+    this.renderer.domElement.addEventListener("pointerleave", this._onPointerLeave);
 
     this._onResize = () => this.resize();
     window.addEventListener("resize", this._onResize);
@@ -420,13 +448,86 @@ export class TurbineBladeScene {
     this.renderer.setSize(w, h);
   }
 
+  setOnHover(callback) {
+    this._onHover = callback;
+  }
+
+  _clearHover() {
+    this._hoverMarker.visible = false;
+    if (this._onHover) {
+      this._onHover(null);
+    }
+  }
+
+  _updateHoverFromClient(clientX, clientY) {
+    if (!this._lastTemperatures) {
+      this._clearHover();
+      return;
+    }
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      this._clearHover();
+      return;
+    }
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    this._pointerNdc.set((localX / rect.width) * 2 - 1, -(localY / rect.height) * 2 + 1);
+    this._raycaster.setFromCamera(this._pointerNdc, this.camera);
+
+    const hits = this._raycaster.intersectObject(this.mesh, false);
+    if (hits.length === 0 || !hits[0].face) {
+      this._clearHover();
+      return;
+    }
+
+    const hit = hits[0];
+    const { a, b, c } = hit.face;
+    const pos = this.geometry.getAttribute("position");
+    this._vA.fromBufferAttribute(pos, a);
+    this._vB.fromBufferAttribute(pos, b);
+    this._vC.fromBufferAttribute(pos, c);
+    THREE.Triangle.getBarycoord(hit.point, this._vA, this._vB, this._vC, this._bary);
+
+    const temps = this._lastTemperatures;
+    const tempK =
+      this._bary.x * temps[a] +
+      this._bary.y * temps[b] +
+      this._bary.z * temps[c];
+
+    const cA = this.normalizedCoords[a];
+    const cB = this.normalizedCoords[b];
+    const cC = this.normalizedCoords[c];
+    const nx = clamp01(this._bary.x * cA[0] + this._bary.y * cB[0] + this._bary.z * cC[0]);
+    const ny = clamp01(this._bary.x * cA[1] + this._bary.y * cB[1] + this._bary.z * cC[1]);
+    const nz = clamp01(this._bary.x * cA[2] + this._bary.y * cB[2] + this._bary.z * cC[2]);
+
+    this._hoverMarker.position.copy(hit.point);
+    this._hoverMarker.visible = true;
+
+    if (this._onHover && Number.isFinite(tempK)) {
+      this._onHover({
+        tempK,
+        tempC: tempK - 273.15,
+        coords: [nx, ny, nz],
+        screenX: localX,
+        screenY: localY,
+        viewportW: rect.width,
+        viewportH: rect.height,
+      });
+    }
+  }
+
   _applyThermalColors(temperatures) {
+    this._lastTemperatures = temperatures;
     const col = this.geometry.getAttribute("color");
     for (let i = 0; i < col.count; i += 1) {
       const [r, g, b] = plasmaColor((temperatures[i] - 300) / 500);
       col.setXYZ(i, r, g, b);
     }
     col.needsUpdate = true;
+    if (this._lastPointerClient) {
+      this._updateHoverFromClient(this._lastPointerClient.clientX, this._lastPointerClient.clientY);
+    }
   }
 
   async updateThermalField(timeSec, { model = "pytorch_pinn", apiBase = "", windowSec = 10.0 } = {}) {
@@ -496,6 +597,10 @@ export class TurbineBladeScene {
     }
     this._frameCache.clear();
     this.setSensorMarkers([], false);
+    this.renderer.domElement.removeEventListener("pointermove", this._onPointerMove);
+    this.renderer.domElement.removeEventListener("pointerleave", this._onPointerLeave);
+    this._hoverMarker.geometry.dispose();
+    this._hoverMarker.material.dispose();
     cancelAnimationFrame(this._raf);
     window.removeEventListener("resize", this._onResize);
     this.controls.dispose();
