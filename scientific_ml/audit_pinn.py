@@ -108,7 +108,11 @@ def _load_deepxde_adapter(ckpt_path: Path, device: torch.device) -> nn.Module | 
     return net
 
 
-def run_physics_audit(device: torch.device | str = DEVICE) -> dict[str, Any]:
+def run_physics_audit(
+    device: torch.device | str = DEVICE,
+    pinn_checkpoint: Path | None = None,
+    report_path: Path | None = None,
+) -> dict[str, Any]:
     """Run held-out zero-training-data physics audit across MLP and PINN models."""
     target_device = torch.device(device)
 
@@ -126,12 +130,21 @@ def run_physics_audit(device: torch.device | str = DEVICE) -> dict[str, Any]:
         mlp, mean, std = load_temperature_checkpoint(mlp_path, device=target_device)
         models["Supervised MLP"] = ScaledMLPAdapter(mlp, mean, std)
 
-    pinn_path = OUTPUT_DIR / "temperature_pinn.pt"
+    pinn_path = (
+        Path(pinn_checkpoint)
+        if pinn_checkpoint is not None
+        else OUTPUT_DIR / "temperature_pinn.pt"
+    )
     if pinn_path.exists():
         pinn = PINN().to(target_device)
-        pinn.load_state_dict(torch.load(pinn_path, map_location=target_device, weights_only=True))
+        pinn.load_state_dict(
+            torch.load(
+                pinn_path,
+                map_location=target_device,
+                weights_only=True,
+            )
+        )
         models["PyTorch PINN"] = pinn
-
     dde_model = _load_deepxde_adapter(OUTPUT_DIR / "deepxde_pinn.pt", target_device)
     if dde_model is not None:
         models["DeepXDE PINN"] = dde_model
@@ -172,9 +185,15 @@ def run_physics_audit(device: torch.device | str = DEVICE) -> dict[str, Any]:
         summary["pde_rms_reduction_vs_mlp"] = round(reduction, 2)
         print(f"Physics Audit Verdict: PyTorch PINN reduces PDE residual RMS by {reduction:.2f}x vs. Supervised MLP.")
 
-    audit_path = OUTPUT_DIR / "physics_audit.json"
+    audit_path = (
+        Path(report_path)
+        if report_path is not None
+        else OUTPUT_DIR / "physics_audit.json"
+    )
+
     audit_path.parent.mkdir(parents=True, exist_ok=True)
     audit_path.write_text(json.dumps(summary, indent=2))
+
     print(f"Saved audit report -> {audit_path}")
     return summary
 
