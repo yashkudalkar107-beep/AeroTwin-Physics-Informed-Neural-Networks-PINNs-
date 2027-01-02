@@ -26,6 +26,8 @@ def test_serves_frontend_and_static_assets() -> None:
         assert "BLADE_CATALOG" in blade_js.text
         for blade_id in ("hp_turbine", "turbofan_wide", "rotor_stage", "wind_slender"):
             assert blade_id in blade_js.text
+        assert "Raycaster" in blade_js.text
+        assert "getBarycoord" in blade_js.text
         assert "Math.sin(Math.PI * x)" not in blade_js.text
 
         app_js = client.get("/js/app.js")
@@ -33,6 +35,7 @@ def test_serves_frontend_and_static_assets() -> None:
         assert "/api/health" in app_js.text
         assert "WINDOW_SEC = 10.0" in app_js.text
         assert "BLADE_CATALOG" in app_js.text
+        assert "hover-tooltip" in app_js.text
 
 
 def test_health_and_restricted_cors() -> None:

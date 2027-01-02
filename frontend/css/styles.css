@@ -54,4 +54,27 @@ input[type="range"] { width: 100%; accent-color: #38bdf8; }
 .btn:hover { background: #263861; }
 .btn-active { background: #0ea5e9; color: #041221; border-color: #38bdf8; }
 .speed-select { width: auto; margin-left: auto; padding: 4px 6px; font-size: 11px; }
+.hover-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 20;
+  background: rgba(10, 16, 30, 0.92);
+  border: 1px solid #38bdf8;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  min-width: 168px;
+}
+.hover-temp {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.hover-coords {
+  font-size: 10px;
+  color: #93c5fd;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 
