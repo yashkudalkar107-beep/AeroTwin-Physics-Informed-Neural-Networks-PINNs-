@@ -23,12 +23,16 @@ def test_serves_frontend_and_static_assets() -> None:
         assert blade_js.status_code == 200
         assert "/api/predict-field" in blade_js.text
         assert "_frameCache" in blade_js.text
+        assert "BLADE_CATALOG" in blade_js.text
+        for blade_id in ("hp_turbine", "turbofan_wide", "rotor_stage", "wind_slender"):
+            assert blade_id in blade_js.text
         assert "Math.sin(Math.PI * x)" not in blade_js.text
 
         app_js = client.get("/js/app.js")
         assert app_js.status_code == 200
         assert "/api/health" in app_js.text
         assert "WINDOW_SEC = 10.0" in app_js.text
+        assert "BLADE_CATALOG" in app_js.text
 
 
 def test_health_and_restricted_cors() -> None:

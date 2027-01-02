@@ -1,4 +1,4 @@
-/** Three.js 3D twisted NACA turbine blade mesh + live PINN thermal field colorizer. */
+/** Three.js 3D Turbine Blade Geometries + Live PINN Thermal Field Colorizer. */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
@@ -8,6 +8,29 @@ const STOPS = [
   [0.80, 0.28, 0.47],
   [0.97, 0.58, 0.25],
   [0.94, 0.98, 0.13],
+];
+
+export const BLADE_CATALOG = [
+  {
+    id: "hp_turbine",
+    name: "HP Single-Crystal Blade (Fir-Tree Root)",
+    subtitle: "High-pressure stage blade with dovetail root platform & tip shroud",
+  },
+  {
+    id: "turbofan_wide",
+    name: "Swept Wide-Chord Fan Blade",
+    subtitle: "High-bypass turbofan blade with S-sweep & aggressive twist",
+  },
+  {
+    id: "rotor_stage",
+    name: "18-Blade Turbine Rotor Stage",
+    subtitle: "Full axial rotor disc assembly with 18 twisted radial blades",
+  },
+  {
+    id: "wind_slender",
+    name: "Slender Tapered Axial / Wind Blade",
+    subtitle: "High-aspect-ratio blade with cylindrical root & steep taper",
+  },
 ];
 
 function plasmaColor(tNorm) {
@@ -25,26 +48,103 @@ function clamp01(value) {
   return Math.max(0, Math.min(1, value));
 }
 
-export function buildTurbineBladeGeometry(spanSegs = 24, profilePts = 36) {
-  const verts = [];
+function mergeParts(parts) {
+  const positions = [];
   const indices = [];
+  let offset = 0;
+
+  for (const part of parts) {
+    for (let i = 0; i < part.positions.length; i += 1) {
+      positions.push(part.positions[i]);
+    }
+    for (let i = 0; i < part.indices.length; i += 1) {
+      indices.push(part.indices[i] + offset);
+    }
+    offset += part.positions.length / 3;
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  geom.computeBoundingBox();
+  return geom;
+}
+
+function createBoxPart(cx, cy, cz, sx, sy, sz) {
+  const box = new THREE.BoxGeometry(sx, sy, sz, 4, 2, 4);
+  box.translate(cx, cy, cz);
+  const pos = box.getAttribute("position");
+  const idx = box.getIndex();
+  const result = {
+    positions: Array.from(pos.array),
+    indices: Array.from(idx.array),
+  };
+  box.dispose();
+  return result;
+}
+
+function createCylinderPart(radiusTop, radiusBottom, height, radialSegs, heightSegs, rotX = 0, cz = 0) {
+  const cyl = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegs, heightSegs);
+  if (rotX !== 0) {
+    cyl.rotateX(rotX);
+  }
+  if (cz !== 0) {
+    cyl.translate(0, 0, cz);
+  }
+  const pos = cyl.getAttribute("position");
+  const idx = cyl.getIndex();
+  const result = {
+    positions: Array.from(pos.array),
+    indices: Array.from(idx.array),
+  };
+  cyl.dispose();
+  return result;
+}
+
+function createAirfoilSpanPart({
+  spanSegs = 26,
+  profilePts = 36,
+  zStart = -1.0,
+  zEnd = 1.1,
+  chordStart = 1.0,
+  chordEnd = 0.62,
+  twistStart = 0.0,
+  twistEnd = 0.55,
+  sweepFn = () => 0.0,
+  leanFn = () => 0.0,
+  thicknessRatio = 0.16,
+  camberRatio = 0.06,
+  capEnds = true,
+} = {}) {
+  const positions = [];
+  const indices = [];
+
   for (let s = 0; s < spanSegs; s += 1) {
-    const sNorm = (s / (spanSegs - 1)) * 2 - 1;
-    const taper = 1 - 0.38 * ((sNorm + 1) * 0.5);
-    const twist = 0.55 * ((sNorm + 1) * 0.5);
+    const u = s / (spanSegs - 1);
+    const z = zStart + (zEnd - zStart) * u;
+    const chord = chordStart + (chordEnd - chordStart) * u;
+    const twist = twistStart + (twistEnd - twistStart) * u;
+    const sweepX = sweepFn(u);
+    const leanY = leanFn(u);
     const cosT = Math.cos(twist);
     const sinT = Math.sin(twist);
+
     for (let p = 0; p < profilePts; p += 1) {
       const theta = (p / profilePts) * Math.PI * 2;
-      const xc = 0.5 * (1 - Math.cos(theta));
-      const thick = 0.16 * (0.2969 * Math.sqrt(xc) - 0.126 * xc - 0.3516 * xc ** 2 + 0.2843 * xc ** 3 - 0.1015 * xc ** 4);
-      const camber = 0.06 * Math.sin(Math.PI * xc);
+      const xc = clamp01(0.5 * (1 - Math.cos(theta)));
+      const thick =
+        thicknessRatio *
+        (0.2969 * Math.sqrt(xc) - 0.126 * xc - 0.3516 * xc ** 2 + 0.2843 * xc ** 3 - 0.1015 * xc ** 4);
+      const camber = camberRatio * Math.sin(Math.PI * xc);
       const sign = theta <= Math.PI ? 1 : -1;
-      const lx = xc - 0.5;
-      const ly = camber + sign * thick;
-      verts.push(taper * (lx * cosT - ly * sinT), taper * (lx * sinT + ly * cosT), sNorm * 1.15);
+      const lx = (xc - 0.5) * chord;
+      const ly = (camber + sign * thick) * chord;
+      positions.push(lx * cosT - ly * sinT + sweepX, lx * sinT + ly * cosT + leanY, z);
     }
   }
+
   for (let s = 0; s < spanSegs - 1; s += 1) {
     for (let p = 0; p < profilePts; p += 1) {
       const pn = (p + 1) % profilePts;
@@ -55,31 +155,182 @@ export function buildTurbineBladeGeometry(spanSegs = 24, profilePts = 36) {
       indices.push(a, b, d, a, d, c);
     }
   }
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
-  geom.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(verts.length), 3));
-  geom.setIndex(indices);
-  geom.computeVertexNormals();
-  return geom;
+
+  if (capEnds) {
+    // Cap root & tip rings with center vertices for clean watertight shading
+    const rootCenterIdx = positions.length / 3;
+    let rx = 0;
+    let ry = 0;
+    let rz = 0;
+    for (let p = 0; p < profilePts; p += 1) {
+      rx += positions[p * 3];
+      ry += positions[p * 3 + 1];
+      rz += positions[p * 3 + 2];
+    }
+    positions.push(rx / profilePts, ry / profilePts, rz / profilePts);
+    for (let p = 0; p < profilePts; p += 1) {
+      const pn = (p + 1) % profilePts;
+      indices.push(rootCenterIdx, pn, p);
+    }
+
+    const tipOffset = (spanSegs - 1) * profilePts;
+    const tipCenterIdx = positions.length / 3;
+    let tx = 0;
+    let ty = 0;
+    let tz = 0;
+    for (let p = 0; p < profilePts; p += 1) {
+      tx += positions[(tipOffset + p) * 3];
+      ty += positions[(tipOffset + p) * 3 + 1];
+      tz += positions[(tipOffset + p) * 3 + 2];
+    }
+    positions.push(tx / profilePts, ty / profilePts, tz / profilePts);
+    for (let p = 0; p < profilePts; p += 1) {
+      const pn = (p + 1) % profilePts;
+      indices.push(tipCenterIdx, tipOffset + p, tipOffset + pn);
+    }
+  }
+
+  return { positions, indices };
+}
+
+function transformPart(part, fn) {
+  const out = [...part.positions];
+  for (let i = 0; i < out.length; i += 3) {
+    const [nx, ny, nz] = fn(out[i], out[i + 1], out[i + 2]);
+    out[i] = nx;
+    out[i + 1] = ny;
+    out[i + 2] = nz;
+  }
+  return { positions: out, indices: part.indices };
+}
+
+export function buildTurbineBladeGeometry(bladeType = "hp_turbine") {
+  if (bladeType === "turbofan_wide") {
+    const airfoil = createAirfoilSpanPart({
+      spanSegs: 30,
+      profilePts: 40,
+      zStart: -0.95,
+      zEnd: 1.25,
+      chordStart: 1.15,
+      chordEnd: 1.45,
+      twistStart: -0.15,
+      twistEnd: 0.92,
+      sweepFn: (u) => 0.34 * Math.sin(Math.PI * (u - 0.15)) - 0.12 * u,
+      leanFn: (u) => 0.14 * (u ** 2),
+      thicknessRatio: 0.11,
+      camberRatio: 0.085,
+    });
+    const neck = createBoxPart(0.0, 0.0, -1.08, 0.55, 0.16, 0.26);
+    return mergeParts([airfoil, neck]);
+  }
+
+  if (bladeType === "rotor_stage") {
+    const parts = [];
+    // Central rotor drum hub aligned along Z axis
+    parts.push(createCylinderPart(0.52, 0.52, 0.56, 36, 4, Math.PI / 2, 0.0));
+    parts.push(createCylinderPart(0.24, 0.52, 0.26, 36, 2, Math.PI / 2, 0.41));
+
+    const numBlades = 18;
+    const baseBlade = createAirfoilSpanPart({
+      spanSegs: 12,
+      profilePts: 18,
+      zStart: 0.48,
+      zEnd: 1.38,
+      chordStart: 0.34,
+      chordEnd: 0.26,
+      twistStart: 0.35,
+      twistEnd: 0.85,
+      sweepFn: (u) => 0.05 * Math.sin(Math.PI * u),
+      thicknessRatio: 0.12,
+      camberRatio: 0.06,
+    });
+
+    for (let k = 0; k < numBlades; k += 1) {
+      const angle = (k / numBlades) * Math.PI * 2;
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      // Map blade span Z into radial XY plane so blades radiate outward around the Z-axis hub
+      const rotated = transformPart(baseBlade, (bx, by, bz) => {
+        const radial = bz;
+        const tangential = bx;
+        const axial = by;
+        return [
+          radial * cosA - tangential * sinA,
+          radial * sinA + tangential * cosA,
+          axial,
+        ];
+      });
+      parts.push(rotated);
+    }
+    return mergeParts(parts);
+  }
+
+  if (bladeType === "wind_slender") {
+    const airfoil = createAirfoilSpanPart({
+      spanSegs: 34,
+      profilePts: 36,
+      zStart: -1.35,
+      zEnd: 1.55,
+      chordStart: 0.82,
+      chordEnd: 0.20,
+      twistStart: 0.65,
+      twistEnd: 0.05,
+      sweepFn: (u) => -0.18 * (u ** 1.6),
+      leanFn: (u) => 0.08 * u,
+      thicknessRatio: 0.19,
+      camberRatio: 0.055,
+    });
+    const rootCyl = createCylinderPart(0.14, 0.16, 0.35, 24, 2, Math.PI / 2, -1.5);
+    return mergeParts([airfoil, rootCyl]);
+  }
+
+  // Default: "hp_turbine" — HP Single-Crystal Turbine Blade with fir-tree root & shroud
+  const airfoil = createAirfoilSpanPart({
+    spanSegs: 28,
+    profilePts: 38,
+    zStart: -0.78,
+    zEnd: 1.12,
+    chordStart: 1.05,
+    chordEnd: 0.68,
+    twistStart: 0.05,
+    twistEnd: 0.58,
+    sweepFn: (u) => 0.06 * Math.sin(Math.PI * u),
+    thicknessRatio: 0.17,
+    camberRatio: 0.075,
+  });
+  const platform = createBoxPart(0.0, 0.03, -0.84, 1.24, 0.36, 0.12);
+  const firTreeUpper = createBoxPart(0.0, 0.02, -0.99, 0.72, 0.24, 0.18);
+  const firTreeLower = createBoxPart(0.0, 0.02, -1.16, 0.54, 0.20, 0.16);
+  const tipShroud = createBoxPart(-0.02, 0.04, 1.15, 0.78, 0.22, 0.06);
+  return mergeParts([airfoil, platform, firTreeUpper, firTreeLower, tipShroud]);
 }
 
 export class TurbineBladeScene {
-  constructor(mountEl) {
+  constructor(mountEl, initialBladeType = "hp_turbine") {
     this.mountEl = mountEl;
+    this.bladeType = initialBladeType;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 50);
-    this.camera.position.set(2.2, 1.4, 2.5);
+    this.camera.position.set(2.3, 1.5, 2.7);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     mountEl.appendChild(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
 
-    const light = new THREE.DirectionalLight(0xffffff, 1.2);
-    light.position.set(3, 5, 4);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7), light, new THREE.GridHelper(4, 14, 0x233252, 0x131d33));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.25);
+    keyLight.position.set(3, 5, 4);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+    rimLight.position.set(-4, -2, -3);
+    this.scene.add(
+      new THREE.AmbientLight(0xffffff, 0.72),
+      keyLight,
+      rimLight,
+      new THREE.GridHelper(4.4, 14, 0x233252, 0x131d33)
+    );
 
-    this.geometry = buildTurbineBladeGeometry();
+    this.geometry = buildTurbineBladeGeometry(this.bladeType);
+    this.bounds = this.geometry.boundingBox;
     this.normalizedCoords = this._extractNormalizedCoords();
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(this.geometry, this.material);
@@ -101,16 +352,40 @@ export class TurbineBladeScene {
   }
 
   _extractNormalizedCoords() {
+    this.geometry.computeBoundingBox();
+    this.bounds = this.geometry.boundingBox;
+    const { min, max } = this.bounds;
+    const spanX = Math.max(max.x - min.x, 1e-6);
+    const spanY = Math.max(max.y - min.y, 1e-6);
+    const spanZ = Math.max(max.z - min.z, 1e-6);
+
     const pos = this.geometry.getAttribute("position");
     const coords = new Array(pos.count);
     for (let i = 0; i < pos.count; i += 1) {
       coords[i] = [
-        clamp01((pos.getX(i) + 1) * 0.5),
-        clamp01((pos.getY(i) + 1) * 0.5),
-        clamp01((pos.getZ(i) + 1.15) / 2.3),
+        clamp01((pos.getX(i) - min.x) / spanX),
+        clamp01((pos.getY(i) - min.y) / spanY),
+        clamp01((pos.getZ(i) - min.z) / spanZ),
       ];
     }
     return coords;
+  }
+
+  setBladeType(bladeType) {
+    if (bladeType === this.bladeType) {
+      return;
+    }
+    if (this._activeController) {
+      this._activeController.abort();
+      this._activeController = null;
+    }
+    this.bladeType = bladeType;
+    const nextGeometry = buildTurbineBladeGeometry(bladeType);
+    const oldGeometry = this.geometry;
+    this.geometry = nextGeometry;
+    this.mesh.geometry = nextGeometry;
+    oldGeometry.dispose();
+    this.normalizedCoords = this._extractNormalizedCoords();
   }
 
   setSensorMarkers(sensorLocations, visible) {
@@ -121,9 +396,13 @@ export class TurbineBladeScene {
       this.sensorGroup.remove(child);
     }
     if (Array.isArray(sensorLocations) && sensorLocations.length > 0) {
+      const { min, max } = this.bounds;
+      const spanX = max.x - min.x;
+      const spanY = max.y - min.y;
+      const spanZ = max.z - min.z;
       const positions = [];
       for (const [nx, ny, nz] of sensorLocations) {
-        positions.push(nx * 2 - 1, ny * 2 - 1, nz * 2.3 - 1.15);
+        positions.push(min.x + nx * spanX, min.y + ny * spanY, min.z + nz * spanZ);
       }
       const geom = new THREE.BufferGeometry();
       geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -152,7 +431,7 @@ export class TurbineBladeScene {
 
   async updateThermalField(timeSec, { model = "pytorch_pinn", apiBase = "", windowSec = 10.0 } = {}) {
     const timeNorm = clamp01(timeSec / windowSec);
-    const cacheKey = `${model}:${timeNorm.toFixed(4)}`;
+    const cacheKey = `${this.bladeType}:${model}:${timeNorm.toFixed(4)}`;
     const cached = this._frameCache.get(cacheKey);
     if (cached) {
       if (this._activeController) {
@@ -170,6 +449,7 @@ export class TurbineBladeScene {
     const controller = new AbortController();
     this._activeController = controller;
     const seq = ++this._requestSeq;
+    const requestedBlade = this.bladeType;
 
     const response = await fetch(`${apiBase}/api/predict-field`, {
       method: "POST",
@@ -195,7 +475,7 @@ export class TurbineBladeScene {
     }
     this._frameCache.set(cacheKey, payload);
 
-    if (seq !== this._requestSeq) {
+    if (seq !== this._requestSeq || requestedBlade !== this.bladeType) {
       return null;
     }
 

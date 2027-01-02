@@ -30,6 +30,7 @@ input[type="range"] { width: 100%; accent-color: #38bdf8; }
   width: 100%; background: #0b1222; color: #e6edf7; border: 1px solid #233252;
   border-radius: 6px; padding: 6px 8px; font-size: 12px;
 }
+.hint-text { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.35; }
 .legend {
   height: 10px; border-radius: 4px; margin: 6px 0;
   background: linear-gradient(90deg, #0d0887, #7e03a8, #cc4778, #f89540, #f0f921);
