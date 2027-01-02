@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { TurbineBladeScene } from "./blade3d.js";
+import { BLADE_CATALOG, TurbineBladeScene } from "./blade3d.js";
 
 const h = React.createElement;
 const API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
@@ -19,6 +19,7 @@ const SHORT_MODEL_LABELS = {
 };
 
 function App() {
+  const [bladeType, setBladeType] = useState(BLADE_CATALOG[0].id);
   const [timeSec, setTimeSec] = useState(0.0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
@@ -35,7 +36,7 @@ function App() {
 
   useEffect(() => {
     if (mountRef.current && !sceneRef.current) {
-      sceneRef.current = new TurbineBladeScene(mountRef.current);
+      sceneRef.current = new TurbineBladeScene(mountRef.current, bladeType);
     }
     let cancelled = false;
     fetch(`${API_BASE}/api/health`)
@@ -83,6 +84,9 @@ function App() {
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    scene.setBladeType(bladeType);
+    scene.setSensorMarkers(inverseInfo?.sensor_locations || [], showSensors);
+
     let active = true;
     scene
       .updateThermalField(timeSec, { model: selectedModel, apiBase: API_BASE, windowSec: WINDOW_SEC })
@@ -105,7 +109,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [timeSec, selectedModel]);
+  }, [bladeType, timeSec, selectedModel]);
 
   useEffect(() => {
     if (sceneRef.current) {
@@ -121,6 +125,7 @@ function App() {
 
   const activeAuditKey = selectedModel === "deepxde_pinn" ? "DeepXDE PINN" : "PyTorch PINN";
   const activeAudit = selectedModel === "inverse_pinn" ? null : audit?.models?.[activeAuditKey];
+  const activeBladeMeta = BLADE_CATALOG.find((b) => b.id === bladeType) || BLADE_CATALOG[0];
   const timeNorm = timeSec / WINDOW_SEC;
 
   return h(
@@ -130,7 +135,7 @@ function App() {
       "header",
       { className: "header" },
       h("h1", null, "AeroTwin — 3D Turbine Blade Digital Twin"),
-      h("span", { className: "badge" }, "Live PINN • 10s Playback")
+      h("span", { className: "badge" }, "Live PINN • Multi-Blade 3D")
     ),
     h(
       "main",
@@ -144,6 +149,23 @@ function App() {
           { className: `card status-card status-${status.state}` },
           h("label", null, "Inference Backend"),
           h("div", { className: "status-text" }, status.message)
+        ),
+        h(
+          "div",
+          { className: "card" },
+          h("label", null, "Turbine Blade Geometry"),
+          h(
+            "select",
+            {
+              className: "select",
+              value: bladeType,
+              onChange: (e) => setBladeType(e.target.value),
+            },
+            BLADE_CATALOG.map((blade) =>
+              h("option", { key: blade.id, value: blade.id }, blade.name)
+            )
+          ),
+          h("div", { className: "hint-text" }, activeBladeMeta.subtitle)
         ),
         h(
           "div",

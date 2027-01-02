@@ -23,12 +23,16 @@ def test_serves_frontend_and_static_assets() -> None:
         assert blade_js.status_code == 200
         assert "/api/predict-field" in blade_js.text
         assert "_frameCache" in blade_js.text
+        assert "BLADE_CATALOG" in blade_js.text
+        for blade_id in ("hp_turbine", "turbofan_wide", "rotor_stage", "wind_slender"):
+            assert blade_id in blade_js.text
         assert "Math.sin(Math.PI * x)" not in blade_js.text
 
         app_js = client.get("/js/app.js")
         assert app_js.status_code == 200
         assert "/api/health" in app_js.text
         assert "WINDOW_SEC = 10.0" in app_js.text
+        assert "BLADE_CATALOG" in app_js.text
 
 
 def test_health_and_restricted_cors() -> None:
@@ -69,6 +73,7 @@ def test_predict_field_cooling_and_server_frame_cache() -> None:
         assert 700.0 < d0["temperatures"][0] < 850.0
         assert d0["temperatures"][0] > d0["temperatures"][3] + 300.0
         assert 250.0 < d0["temperatures"][3] < 400.0
+
         # Identical second request should hit the backend frame cache.
         res_t0_cached = client.post("/api/predict-field", json={"coords": coords, "time": 0.0, "model": "pytorch_pinn"})
         assert res_t0_cached.status_code == 200
@@ -149,11 +154,12 @@ def test_predict_field_supports_deepxde_and_inverse() -> None:
             disc = client.get("/api/inverse-discovery")
             assert disc.status_code == 200
             assert abs(disc.json()["estimated_alpha"] - 0.01) / 0.01 < 0.05
+
+
 def test_predict_field_rejects_conflicting_time_values() -> None:
     app_module.rate_limiter.reset()
 
     with TestClient(app) as client:
-        # Matching values should be accepted.
         valid = client.post(
             "/api/predict-field",
             json={
@@ -164,7 +170,6 @@ def test_predict_field_rejects_conflicting_time_values() -> None:
         )
         assert valid.status_code == 200
 
-        # Conflicting values should be rejected.
         invalid = client.post(
             "/api/predict-field",
             json={
